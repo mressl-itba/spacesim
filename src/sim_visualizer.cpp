@@ -23,15 +23,15 @@
  * @param sim Pointer to the OrbitalSim structure representing the current state of the simulation
  * @param dt Time elapsed since the last frame (in seconds)
  */
-static void OnScreenFrame(OrbitalSim *sim, float frame_time)
+static void OnScreenFrame(OrbitalSim *sim, float dt)
 {
     // Update simulation state
     float t = 0;
-    while (t < frame_time)
+    while (t < dt)
     {
         float mission_time_step = PerformMissionStep(sim);
 
-        float time_step = std::min(mission_time_step, frame_time - t);
+        float time_step = std::min(mission_time_step, dt - t);
         SimulateOrbitalSimStep(sim, time_step);
 
         t += time_step;
