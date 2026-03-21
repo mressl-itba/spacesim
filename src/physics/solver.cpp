@@ -42,7 +42,7 @@ OrbitalSim *CreateOrbitalSim(uint32_t num_bodies, double initial_time)
  *
  * @return Unix epoch timestamp in seconds for the parsed time, or 0.0 if parsing fails
  */
-double ExtractEphemerisTimeFromFilename(const char *filepath)
+double ExtractEphemerisTimeFromFilepath(const char *filepath)
 {
     // Extract only the last path component (filename)
     std::string filepath_str(filepath);
@@ -65,10 +65,10 @@ double ExtractEphemerisTimeFromFilename(const char *filepath)
         return 0.0; // default to epoch if parsing fails
 }
 
-OrbitalSim *CreateOrbitalSimFromFile(const char *filename)
+OrbitalSim *CreateOrbitalSimFromFile(const char *filepath)
 {
     // Open CSV file
-    std::ifstream file(filename);
+    std::ifstream file(filepath);
     if (!file.is_open())
         return nullptr;
 
@@ -140,7 +140,7 @@ OrbitalSim *CreateOrbitalSimFromFile(const char *filename)
     file.close();
 
     // Extract initial time from file path
-    double initial_time = ExtractEphemerisTimeFromFilename(filename);
+    double initial_time = ExtractEphemerisTimeFromFilepath(filepath);
 
     // Create and populate simulation structure
     OrbitalSim *sim = CreateOrbitalSim(bodies.size(), initial_time);

@@ -31,7 +31,7 @@ struct OrbitalSim
     uint32_t num_bodies; // Number of bodies in the simulation
     Body *bodies;        // Dynamically allocated array of bodies
 
-    double time; // Current simulation time in seconds
+    double time; // Current simulation time in seconds (UNIX epoch)
 };
 
 /**

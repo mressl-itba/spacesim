@@ -178,8 +178,8 @@ Vector3 GetOrbitalBodyPosition(const OrbitalSim *sim, uint32_t body_index)
 {
     const Body *body = &sim->bodies[body_index];
     return Vector3{
-        (float)(body->position[0] * RENDER_SCALE),
-        (float)(body->position[2] * RENDER_SCALE),
+        (float)(-body->position[0] * RENDER_SCALE),
+        (float)(-body->position[2] * RENDER_SCALE),
         (float)(body->position[1] * RENDER_SCALE)};
 }
 
@@ -205,16 +205,16 @@ void DrawOrbitalBody(Camera3D *camera, const OrbitalSim *sim, uint32_t body_inde
         {
             for (int i = 0; i < trail_count - 1; i++)
             {
-                int idx1 = (body_render_cache.trail_index[body_index] - trail_count + i + TRAIL_LENGTH) % TRAIL_LENGTH;
-                int idx2 = (idx1 + 1) % TRAIL_LENGTH;
+                int index1 = (body_render_cache.trail_index[body_index] - trail_count + i + TRAIL_LENGTH) % TRAIL_LENGTH;
+                int index2 = (index1 + 1) % TRAIL_LENGTH;
 
                 // Fade trail from transparent to more opaque
                 float alpha = (float)(i + 1) / (float)trail_count;
                 Color trail_color = {150, 150, 200, (unsigned char)(alpha * 100)};
 
                 DrawLine3D(
-                    body_render_cache.trails[body_index][idx1],
-                    body_render_cache.trails[body_index][idx2],
+                    body_render_cache.trails[body_index][index1],
+                    body_render_cache.trails[body_index][index2],
                     trail_color);
             }
         }
