@@ -1,9 +1,16 @@
-cmake_minimum_required(VERSION 3.22)
+cmake_minimum_required(VERSION 3.24)
 project(spacesim)
 
 set(CMAKE_CXX_STANDARD 20)
 
-find_package(raylib CONFIG REQUIRED)
+include(FetchContent)
+
+FetchContent_Declare(
+    raylib
+    URL https://github.com/raysan5/raylib/archive/refs/tags/6.0.tar.gz
+)
+
+FetchContent_MakeAvailable(raylib)
 
 add_executable(sim_visualizer
     src/sim_visualizer.cpp
