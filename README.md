@@ -6,9 +6,9 @@ En esta práctica vas a **tomar el control** de una simulación gravitatoria N-c
 
 ![Logo](img/logo.png)
 
-Año 2028. Un misterioso glitch cuántico ha borrado del mapa a **todos** los ingenieros de [verificación y validación](https://en.wikipedia.org/wiki/Verification_and_validation) de SpaceX. La misión tripulada a Marte pende de un hilo.
+Año 2028. Un misterioso glitch cuántico ha borrado del mapa a **todos** los ingenieros de [verificación y validación](https://en.wikipedia.org/wiki/Verification_and_validation) de SpaceX. La misión tripulada de [retorno libre](https://en.wikipedia.org/wiki/Free-return_trajectory) a la Luna pende de un hilo.
 
-**Tu tarea**: analizar, corregir y optimizar una simulación numérica que permita predecir con la precisión suficiente la trayectoria de la nave Starship y garantizar que llegue a Marte en el lugar correcto… y entera.
+**Tu tarea**: analizar, corregir y optimizar una simulación numérica que permita predecir con la precisión suficiente la trayectoria de la nave Starship y garantizar que sobrevuele la Luna y regrese a la Tierra en el lugar correcto… y entera.
 
 ¡La humanidad cuenta contigo!
 
@@ -149,7 +149,7 @@ Una vez que comprendas el código, realiza las siguientes tareas:
 
 * **Verifica y valida** el simulador:
 
-  * Investiga requisitos realistas de precisión para aterrizaje en Marte (referencias actuales: misión Perseverance, misiones humanas).
+  * Investiga requisitos realistas de precisión para un sobrevuelo lunar y el corredor de reentrada a la Tierra (referencias: misiones Apollo 8 y 13, programa Artemis).
   * Determina el tipo de datos numérico más adecuado (precisión de punto flotante) y el time step óptimo. Utiliza las efemérides `2028-12-31_00-00-00.csv` como estado inicial del sistema solar, y valida los resultados de tu simulación comparándolos con las efemérides de referencia `2029-08-28_00-00-00.csv`, considerando sólo el Sol, los ocho planetas y la Luna. Implementa el código correspondiente en el módulo `physics/mission`.
   * Opcional (con bonus points): Investiga y compara métodos de integración numérica avanzados (RK4, Adams-Bashforth, symplectic, etc.). Elige y justifica el más adecuado para este problema.
   * Documenta todo en `ENTREGA.md`.
@@ -162,14 +162,14 @@ Una vez que comprendas el código, realiza las siguientes tareas:
   * Opcional (con bonus points): Considera la seguridad y evita que la nave pase peligrosamente cerca de asteroides.
   * Documenta todo en `ENTREGA.md`.
 
-* **Diseña y simula** una misión a Marte simplificada, partiendo de la órbita inicial de la nave:
+* **Diseña y simula** una misión de [retorno libre](https://en.wikipedia.org/wiki/Free-return_trajectory) a la Luna simplificada, partiendo de la órbita inicial de la nave:
 
   * Implementa tu misión en el módulo `physics/mission`.
   * Lanza alrededor del 31 de diciembre de 2028.
-  * Calcula y aplica un impulso TMI (Trans-Mars Injection) realista (~3 - 5 km/s), es decir, un cambio de velocidad Δv que coloca la nave en una trayectoria de transferencia hacia Marte.
-  * Simula el viaje interplanetario. Si resulta necesario, realiza correcciones de trayectoria de medio curso (no más de 100 m/s en total).
-  * Aplica un impulso MOI (Mars Orbit Insertion) para capturar la nave en órbita elíptica → idealmente circular (~0.8–1.5 km/s).
-  * Considera adaptar el time step según la etapa de la misión que se esté simulando.
+  * Calcula y aplica un impulso TLI (Trans-Lunar Injection) realista (~3.0 - 3.2 km/s), es decir, un cambio de velocidad Δv que coloca la nave en una trayectoria de retorno libre: rodea la Luna y regresa a la Tierra **sin ninguna maniobra adicional de gran magnitud** (como en Apollo 8 y 13).
+  * Simula el viaje completo (~6 días). Si resulta necesario, realiza correcciones de trayectoria de medio curso (no más de 50 m/s en total).
+  * Verifica que la nave pase por detrás de la Luna a una altitud segura (~100 - 10000 km sobre su superficie) y que al regresar el perigeo quede dentro del corredor de reentrada (~50 - 150 km sobre la superficie terrestre).
+  * Considera adaptar el time step según la etapa de la misión que se esté simulando (los sobrevuelos cercanos a la Luna y la Tierra requieren pasos mucho más pequeños).
   * Documenta en `ENTREGA.md`:
   
     * Δv total empleado

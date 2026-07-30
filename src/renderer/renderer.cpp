@@ -13,6 +13,7 @@
 
 #include "raylib.h"
 #include "raymath.h"
+#include "rlgl.h"
 
 #include "body.h"
 #include "camera.h"
@@ -27,9 +28,16 @@
 // Render parameters
 #define SKYSPHERE_TEXTURE_PATH "resources/textures/2k_stars_milky_way.png"
 
-// Initial camera parameters
-#define INITIAL_CAMERA_POSITION (Vector3{0.0f, -0.1f * GRID_SPACING * RENDER_SCALE, 1.8f * GRID_SPACING * RENDER_SCALE})
-#define INITIAL_CAMERA_TARGET (Vector3{0.0f, 0.0f, 0.0f})
+// Camera offset from the ship when tracking it, in meters
+#define SHIP_CAMERA_OFFSET (DVector3{0.0, 1e6, 2e7})
+
+// Clipping planes, in meters
+#define CAMERA_NEAR_CLIP_DISTANCE 1e5f // 100 km: get close to the ship without clipping
+#define CAMERA_FAR_CLIP_DISTANCE 1e13f // ~67 AU: covers Neptune's orbit and the full grid
+
+// Skysphere cube size, in meters: sits comfortably between the clip planes
+// (faces at 5e8 m, corners at ~8.7e8 m)
+#define SKYSPHERE_SIZE 1e9f
 
 // Camera velocity parameters
 #define CAMERA_VELOCITY_INITIAL 1e7f
@@ -39,7 +47,7 @@
 #define CAMERA_VELOCITY_WHEEL_SENSITIVITY 0.25f
 
 // Sensitivity constants for rotation
-#define ROTATION_KEY_SENSITIVITY 30.0f  // Degrees per second for arrow key rotation
+#define ROTATION_KEY_SENSITIVITY 60.0f  // Degrees per second for arrow key rotation
 #define ROTATION_MOUSE_SENSITIVITY 2.0f // Degrees per pixel for mouse rotation
 
 typedef struct
@@ -49,14 +57,27 @@ typedef struct
     uint32_t time_speed_index; // Index for controlling simulation speed
     bool paused;               // Whether the simulation is currently paused
 
-    bool following_ship;            // Whether the camera is currently following the ship (first body in the simulation)
-    Vector3 previous_ship_position; // Last known position of the ship for smooth following
+    bool tracking_ship;              // Whether the camera is currently tracking the ship (first body in the simulation)
+    DVector3 previous_ship_position; // Last known position of the ship for smooth tracking
 
     Camera3D camera;                 // The camera used for rendering the scene
     float camera_velocity_magnitude; // The base magnitude of the velocity for camera movement
 } OrbitalRenderer;
 
 static OrbitalRenderer orbital_renderer;
+
+/**
+ * @brief Computes the camera placement for tracking the ship (first body): target on the ship, position at a fixed offset.
+ *
+ * @param sim Pointer to the OrbitalSim structure containing the simulation data.
+ * @param camera_position Output parameter for the computed camera position.
+ * @param camera_target Output parameter for the computed camera target.
+ */
+static void GetShipCameraPlacement(const OrbitalSim *sim, DVector3 *camera_position, DVector3 *camera_target)
+{
+    *camera_target = GetOrbitalBodyPosition(sim, 0);
+    *camera_position = DVector3Add(*camera_target, SHIP_CAMERA_OFFSET);
+}
 
 /**
  * @brief Initializes the orbital renderer, including setting up the window, camera, and loading resources.
@@ -74,28 +95,37 @@ static void LoadOrbitalRenderer(OrbitalSim *sim)
     // ESC releases the mouse instead of closing the window (close with the window's X button)
     SetExitKey(KEY_NULL);
 
+    // Clipping planes sized for the solar system scene
+    rlSetClipPlanes(CAMERA_NEAR_CLIP_DISTANCE, CAMERA_FAR_CLIP_DISTANCE);
+
     // Initialize orbital visualization state
     orbital_renderer.sim = sim;
 
     orbital_renderer.time_speed_index = 0;
     orbital_renderer.paused = false;
 
-    orbital_renderer.following_ship = true;
-    orbital_renderer.previous_ship_position = GetOrbitalBodyPosition(sim, 0);
+    orbital_renderer.tracking_ship = true;
 
-    Vector3 camera_target = orbital_renderer.previous_ship_position;
-    Vector3 camera_position = Vector3Add(camera_target,
-                                         Vector3{0.0f, 1e6 * RENDER_SCALE, 2e7 * RENDER_SCALE});
+    DVector3 camera_position, camera_target;
+    GetShipCameraPlacement(sim, &camera_position, &camera_target);
+    orbital_renderer.previous_ship_position = camera_target;
+
+    // The rendering camera stays at the origin; the camera module tracks the absolute
+    // position in double precision and all geometry is drawn relative to it
     orbital_renderer.camera = Camera3D{
-        camera_position,
-        camera_target,
+        Vector3{0.0f, 0.0f, 0.0f},
+        Vector3{0.0f, 0.0f, 1.0f},
         Vector3{0.0f, 1.0f, 0.0f},
         60.0f,
         CAMERA_PERSPECTIVE};
     orbital_renderer.camera_velocity_magnitude = CAMERA_VELOCITY_INITIAL;
-    SetOrbitalCameraPositionAndTarget(orbital_renderer.camera.position, orbital_renderer.camera.target);
+    SetOrbitalCameraPositionAndTarget(camera_position, camera_target);
 
-    LoadSkysphere(SKYSPHERE_TEXTURE_PATH);
+    // Write the initial orientation into the Camera3D (a zero delta_time applies no smoothing),
+    // so the first frame's movement input is resolved against the real camera axes
+    UpdateOrbitalCamera(&orbital_renderer.camera, 0.0f, DVector3{0.0, 0.0, 0.0}, Vector3{0.0f, 0.0f, 0.0f});
+
+    LoadSkysphere(SKYSPHERE_TEXTURE_PATH, SKYSPHERE_SIZE);
 
     LoadOrbitalBodyRenderer();
 }
@@ -116,20 +146,23 @@ static void UnloadOrbitalRenderer()
 #define HOUR (60 * MINUTE)
 #define DAY (24 * HOUR)
 
-// Simulated seconds per real second, selectable with the J/K keys
-static const uint32_t time_speed_values[] = {
-    1 * SECOND, 2 * SECOND, 5 * SECOND, 10 * SECOND, 30 * SECOND,
-    1 * MINUTE, 2 * MINUTE, 5 * MINUTE, 10 * MINUTE, 30 * MINUTE,
-    1 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR,
-    DAY, 2 * DAY, 5 * DAY, 10 * DAY, 30 * DAY};
+/**
+ * @brief A selectable simulation speed: simulated seconds per real second, with its HUD label.
+ */
+typedef struct
+{
+    uint32_t seconds;  // Simulated seconds per real second
+    const char *label; // Label shown on the HUD
+} TimeSpeed;
 
-static const char *time_speed_labels[] = {
-    "1 s/s", "2 s/s", "5 s/s", "10 s/s", "30 s/s",
-    "1 min/s", "2 min/s", "5 min/s", "10 min/s", "30 min/s",
-    "1 h/s", "3 h/s", "6 h/s", "12 h/s",
-    "1 d/s", "2 d/s", "5 d/s", "10 d/s", "30 d/s"};
+// Simulation speeds selectable with the J/K keys
+static const TimeSpeed time_speeds[] = {
+    {1 * SECOND, "1 s/s"}, {2 * SECOND, "2 s/s"}, {5 * SECOND, "5 s/s"}, {10 * SECOND, "10 s/s"}, {30 * SECOND, "30 s/s"},
+    {1 * MINUTE, "1 min/s"}, {2 * MINUTE, "2 min/s"}, {5 * MINUTE, "5 min/s"}, {10 * MINUTE, "10 min/s"}, {30 * MINUTE, "30 min/s"},
+    {1 * HOUR, "1 h/s"}, {3 * HOUR, "3 h/s"}, {6 * HOUR, "6 h/s"}, {12 * HOUR, "12 h/s"},
+    {1 * DAY, "1 d/s"}, {2 * DAY, "2 d/s"}, {5 * DAY, "5 d/s"}, {10 * DAY, "10 d/s"}, {30 * DAY, "30 d/s"}};
 
-#define TIME_SPEED_VALUES_COUNT (sizeof(time_speed_values) / sizeof(time_speed_values[0]))
+#define TIME_SPEEDS_COUNT (sizeof(time_speeds) / sizeof(time_speeds[0]))
 
 /**
  * @brief Updates the orbital renderer's state based on user input and elapsed time, including camera movement, rotation, and simulation speed control.
@@ -147,7 +180,7 @@ static void UpdateOrbitalRenderer(OnFrame on_frame)
     // Update parameters
     float delta_time = GetFrameTime();
     Vector3 camera_velocity = {0.0f, 0.0f, 0.0f};
-    Vector2 camera_angular_velocity = {0.0f, 0.0f};
+    Vector3 camera_angular_velocity = {0.0f, 0.0f, 0.0f}; // Pitch, yaw, roll (degrees per second)
 
     // Velocity magnitude control with mouse wheel/IM keys
     float velocity_magnitude_control = GetMouseWheelMove();
@@ -156,13 +189,11 @@ static void UpdateOrbitalRenderer(OnFrame on_frame)
     if (IsKeyPressed(KEY_M))
         velocity_magnitude_control -= 1.0f;
     orbital_renderer.camera_velocity_magnitude *= powf(10.0f, velocity_magnitude_control * CAMERA_VELOCITY_WHEEL_SENSITIVITY);
-    if (orbital_renderer.camera_velocity_magnitude < CAMERA_VELOCITY_MIN)
-        orbital_renderer.camera_velocity_magnitude = CAMERA_VELOCITY_MIN;
-    else if (orbital_renderer.camera_velocity_magnitude > CAMERA_VELOCITY_MAX)
-        orbital_renderer.camera_velocity_magnitude = CAMERA_VELOCITY_MAX;
+    orbital_renderer.camera_velocity_magnitude = Clamp(orbital_renderer.camera_velocity_magnitude,
+                                                       CAMERA_VELOCITY_MIN, CAMERA_VELOCITY_MAX);
 
-    // Velocity control with WASD and QE keys, Shift for speed boost
-    float key_velocity_magnitude = orbital_renderer.camera_velocity_magnitude * RENDER_SCALE;
+    // Velocity control with WASD (forward/strafe) and RF (up/down) keys, Shift for speed boost
+    float key_velocity_magnitude = orbital_renderer.camera_velocity_magnitude;
     if (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT))
         key_velocity_magnitude *= CAMERA_SPEED_BOOST; // Speed boost with Shift key
     if (IsKeyDown(KEY_W))
@@ -173,12 +204,12 @@ static void UpdateOrbitalRenderer(OnFrame on_frame)
         camera_velocity.x += key_velocity_magnitude;
     if (IsKeyDown(KEY_A))
         camera_velocity.x -= key_velocity_magnitude;
-    if (IsKeyDown(KEY_E))
+    if (IsKeyDown(KEY_R))
         camera_velocity.y += key_velocity_magnitude;
-    if (IsKeyDown(KEY_Q))
+    if (IsKeyDown(KEY_F))
         camera_velocity.y -= key_velocity_magnitude;
 
-    // Rotation with arrow keys/mouse movement
+    // Pitch/yaw with arrow keys/mouse movement, roll with QE keys
     if (IsKeyDown(KEY_UP))
         camera_angular_velocity.x -= ROTATION_KEY_SENSITIVITY;
     if (IsKeyDown(KEY_DOWN))
@@ -187,6 +218,10 @@ static void UpdateOrbitalRenderer(OnFrame on_frame)
         camera_angular_velocity.y -= ROTATION_KEY_SENSITIVITY;
     if (IsKeyDown(KEY_LEFT))
         camera_angular_velocity.y += ROTATION_KEY_SENSITIVITY;
+    if (IsKeyDown(KEY_E))
+        camera_angular_velocity.z += ROTATION_KEY_SENSITIVITY;
+    if (IsKeyDown(KEY_Q))
+        camera_angular_velocity.z -= ROTATION_KEY_SENSITIVITY;
     if (IsCursorHidden())
     {
         Vector2 mouse_delta = GetMouseDelta();
@@ -199,20 +234,19 @@ static void UpdateOrbitalRenderer(OnFrame on_frame)
         if (orbital_renderer.time_speed_index > 0)
             orbital_renderer.time_speed_index--;
     if (IsKeyPressed(KEY_K))
-        if (orbital_renderer.time_speed_index < (TIME_SPEED_VALUES_COUNT - 1))
+        if (orbital_renderer.time_speed_index < (TIME_SPEEDS_COUNT - 1))
             orbital_renderer.time_speed_index++;
 
-    // Follow ship toggle with F key
-    if (IsKeyPressed(KEY_F))
+    // Track ship toggle with T key
+    if (IsKeyPressed(KEY_T))
     {
-        orbital_renderer.following_ship = !orbital_renderer.following_ship;
+        orbital_renderer.tracking_ship = !orbital_renderer.tracking_ship;
         orbital_renderer.camera_velocity_magnitude = CAMERA_VELOCITY_INITIAL;
 
-        if (orbital_renderer.following_ship)
+        if (orbital_renderer.tracking_ship)
         {
-            Vector3 camera_target = GetOrbitalBodyPosition(orbital_renderer.sim, 0);
-            Vector3 camera_position = Vector3Add(camera_target,
-                                                 Vector3{0.0f, 1e6 * RENDER_SCALE, 2e7 * RENDER_SCALE});
+            DVector3 camera_position, camera_target;
+            GetShipCameraPlacement(orbital_renderer.sim, &camera_position, &camera_target);
             SetOrbitalCameraPositionAndTarget(camera_position, camera_target);
         }
     }
@@ -228,24 +262,28 @@ static void UpdateOrbitalRenderer(OnFrame on_frame)
     // Update simulation state if not paused or if SPACE was just pressed to unpause
     if (!orbital_renderer.paused || IsKeyPressed(KEY_ENTER))
     {
-        float dt = delta_time * time_speed_values[orbital_renderer.time_speed_index];
+        float dt = delta_time * time_speeds[orbital_renderer.time_speed_index].seconds;
 
         on_frame(orbital_renderer.sim, dt);
     }
 
     // Update camera position
     Vector3 velocity = GetAbsoluteVelocity(&orbital_renderer.camera, camera_velocity);
-    Vector3 position_delta = Vector3Scale(velocity, delta_time);
+    DVector3 position_delta = DVector3FromVector3(Vector3Scale(velocity, delta_time));
 
-    Vector2 rotation_delta = Vector2Scale(camera_angular_velocity, delta_time);
+    Vector3 rotation_delta = Vector3Scale(camera_angular_velocity, delta_time);
 
-    Vector3 ship_position = GetOrbitalBodyPosition(orbital_renderer.sim, 0);
-    Vector3 ship_position_delta = Vector3Subtract(ship_position, orbital_renderer.previous_ship_position);
+    DVector3 ship_position = GetOrbitalBodyPosition(orbital_renderer.sim, 0);
+    DVector3 ship_position_delta = DVector3Subtract(ship_position, orbital_renderer.previous_ship_position);
     orbital_renderer.previous_ship_position = ship_position;
-    if (orbital_renderer.following_ship)
-        position_delta = Vector3Add(position_delta, ship_position_delta);
+    if (orbital_renderer.tracking_ship)
+    {
+        // Move the camera rigidly with the ship, bypassing smoothing: smoothing then only
+        // acts on user input, so a fast-moving ship is tracked without lagging behind the filter
+        TranslateOrbitalCamera(ship_position_delta);
+    }
 
-    UpdateOrbitalCamera(&orbital_renderer.camera, GetFrameTime(), position_delta, rotation_delta);
+    UpdateOrbitalCamera(&orbital_renderer.camera, delta_time, position_delta, rotation_delta);
 }
 
 /**
@@ -263,7 +301,7 @@ static void DrawOrbitalRenderer()
 
     DrawSkysphere(orbital_renderer.camera.position);
 
-    DrawOrbitalGrid(50, GRID_SPACING * RENDER_SCALE);
+    DrawOrbitalGrid(30, GRID_SPACING, GetOrbitalCameraPosition());
 
     OrbitalSim *sim = orbital_renderer.sim;
     for (uint32_t i = 0; i < sim->num_bodies; i++)
@@ -273,9 +311,9 @@ static void DrawOrbitalRenderer()
 
     // 2D HUD
     DrawOrbitalHUD(orbital_renderer.paused,
-                   orbital_renderer.following_ship,
+                   orbital_renderer.tracking_ship,
                    orbital_renderer.sim->time,
-                   time_speed_labels[orbital_renderer.time_speed_index],
+                   time_speeds[orbital_renderer.time_speed_index].label,
                    orbital_renderer.camera_velocity_magnitude);
 
     EndDrawing();

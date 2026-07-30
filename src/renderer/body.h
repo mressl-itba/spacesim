@@ -12,6 +12,8 @@
 
 #include "raylib.h"
 
+#include "dvec3.h"
+
 /**
  * @brief Loads orbital body rendering resources, such as models and textures.
  */
@@ -23,14 +25,17 @@ void LoadOrbitalBodyRenderer();
 void UnloadOrbitalBodyRenderer();
 
 /**
- * @brief Retrieves the position of an orbital body in render coordinates.
+ * @brief Retrieves the position of an orbital body in absolute render coordinates.
+ *
+ * Kept in double precision: absolute render coordinates are too large for float, so only
+ * camera-relative offsets may be cast to float (see GetOrbitalCameraPosition).
  *
  * @param sim Pointer to the orbital simulation state.
  * @param body_index Index of the body to retrieve the position for.
  *
- * @return A Vector3 representing the position of the body in render coordinates.
+ * @return A DVector3 representing the position of the body in absolute render coordinates.
  */
-Vector3 GetOrbitalBodyPosition(const OrbitalSim *sim, uint32_t body_index);
+DVector3 GetOrbitalBodyPosition(const OrbitalSim *sim, uint32_t body_index);
 
 /**
  * @brief Draws a single orbital body using raylib.

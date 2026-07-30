@@ -5,8 +5,6 @@
  * @author The glitched engineers
  */
 
-// #include "rlgl.h"
-
 #include "skysphere.h"
 
 #include "rlgl.h"
@@ -51,8 +49,11 @@ static TextureCubemap GenTextureCubemap(Shader shader, Texture2D panorama, int s
     // NOTE: Shader is used to convert HDR equirectangular environment map to cubemap equivalent (6 faces)
     rlEnableShader(shader.id);
 
-    // Define projection matrix and send it to shader
-    Matrix matFboProjection = MatrixPerspective(90.0 * DEG2RAD, 1.0, rlGetCullDistanceNear(), rlGetCullDistanceFar());
+    // Define projection matrix and send it to shader.
+    // The faces are rendered from a unit cube at the origin (rlLoadDrawCube spans +/-1),
+    // so the clip planes must be sized for that cube: the scene's clip planes are set for
+    // the solar system and would clip the cube away entirely.
+    Matrix matFboProjection = MatrixPerspective(90.0 * DEG2RAD, 1.0, 0.01, 10.0);
     rlSetUniformMatrix(shader.locs[SHADER_LOC_MATRIX_PROJECTION], matFboProjection);
 
     // Define view matrix for every side of the cubemap
@@ -106,10 +107,12 @@ static TextureCubemap GenTextureCubemap(Shader shader, Texture2D panorama, int s
     return cubemap;
 }
 
-void LoadSkysphere(const char *texture_path)
+void LoadSkysphere(const char *texture_path, float size)
 {
-    // Load skybox model
-    Mesh cube = GenMeshCube(1.0f, 1.0f, 1.0f);
+    // Load skybox model. The size is baked into the mesh because the skybox shader
+    // transforms vertexPosition directly and ignores the model matrix, so the scale
+    // passed to DrawModel would have no effect.
+    Mesh cube = GenMeshCube(size, size, size);
     skysphere_model = LoadModelFromMesh(cube);
 
     // Load skybox shader and set required locations

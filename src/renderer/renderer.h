@@ -16,8 +16,9 @@
 #define WINDOW_TITLE "SPACESIM! - Solar System Simulator"
 
 // Render parameters
-#define RENDER_SCALE 1e-8f  // Scale factor for world units to render units
-#define GRID_SPACING 100e9f // 100 million km per grid line
+// Render units are world meters: camera-relative rendering (see camera.h) preserves
+// precision, and the clip planes are set explicitly, so the scene needs no down-scaling
+#define GRID_SPACING 1.495978e11f // 1 AU per grid line
 
 /**
  * @brief Type definition for the callback function that will be called each frame to update the simulation state.

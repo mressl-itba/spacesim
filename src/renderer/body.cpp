@@ -6,6 +6,7 @@
  */
 
 #include "body.h"
+#include "camera.h"
 #include "renderer.h"
 
 #include "raylib.h"
@@ -31,7 +32,7 @@
 
 #define TRAIL_LENGTH 500 // Number of trail points per body
 
-static const char *massive_bodies_textures[] = {
+static const char *massive_body_texture_paths[] = {
     "resources/textures/ship.png",
     "resources/textures/2k_sun.png",
     "resources/textures/2k_mercury.png",
@@ -45,7 +46,7 @@ static const char *massive_bodies_textures[] = {
     "resources/textures/2k_neptune.png",
 };
 
-#define MASSIVE_BODIES_COUNT (sizeof(massive_bodies_textures) / sizeof(massive_bodies_textures[0]))
+#define MASSIVE_BODIES_COUNT (sizeof(massive_body_texture_paths) / sizeof(massive_body_texture_paths[0]))
 
 #if defined(MATERIAL_MAP_ALBEDO)
 #define ORBITAL_BODY_TEXTURE_MAP MATERIAL_MAP_ALBEDO
@@ -56,22 +57,28 @@ static const char *massive_bodies_textures[] = {
 typedef struct
 {
     Vector3 pole_axis;             // North pole direction in render coordinates
+    Vector3 node_axis;             // Ascending node of the body equator on the ICRF equator (W reference), render coordinates
     float prime_meridian_deg;      // Prime meridian angle W0 at the J2000 epoch
     float rotation_rate_deg_day;   // Sidereal rotation rate in degrees per day (negative = retrograde)
 } BodyRotation;
 
 typedef struct
 {
+    Texture2D texture;     // Equirectangular surface texture
+    BodyRotation rotation; // IAU rotation parameters
+
+    // Trail ring buffer, in absolute render coordinates
+    DVector3 trail[TRAIL_LENGTH];
+    int trail_index;
+    int trail_count;
+} MassiveBodyRenderState;
+
+typedef struct
+{
     Model unit_sphere_model;
-    Texture2D massive_body_textures[MASSIVE_BODIES_COUNT];
     Texture2D point_sprite;
 
-    BodyRotation rotations[MASSIVE_BODIES_COUNT];
-
-    // Trail system
-    Vector3 trails[MASSIVE_BODIES_COUNT][TRAIL_LENGTH];
-    int trail_index[MASSIVE_BODIES_COUNT];
-    int trail_count[MASSIVE_BODIES_COUNT];
+    MassiveBodyRenderState massive_bodies[MASSIVE_BODIES_COUNT];
 } OrbitalBodyRenderCache;
 
 static OrbitalBodyRenderCache body_render_cache;
@@ -202,9 +209,9 @@ static Vector3 PoleAxisToRenderFrame(float pole_ra_deg, float pole_dec_deg)
  */
 static void LoadBodyRotations(const char *filepath)
 {
-    // Default: no tilt, no spin
+    // Default: no tilt, no spin (node axis is any direction perpendicular to the pole)
     for (uint32_t i = 0; i < MASSIVE_BODIES_COUNT; i++)
-        body_render_cache.rotations[i] = BodyRotation{Vector3{0.0f, 1.0f, 0.0f}, 0.0f, 0.0f};
+        body_render_cache.massive_bodies[i].rotation = BodyRotation{Vector3{0.0f, 1.0f, 0.0f}, Vector3{-1.0f, 0.0f, 0.0f}, 0.0f, 0.0f};
 
     std::ifstream file(filepath);
     if (!file.is_open())
@@ -242,13 +249,16 @@ static void LoadBodyRotations(const char *filepath)
         try
         {
             // fields[0] (name) is informational; rows map to bodies by order
-            float pole_ra_deg = stof(fields[1]);
-            float pole_dec_deg = stof(fields[2]);
+            float pole_ra_deg = std::stof(fields[1]);
+            float pole_dec_deg = std::stof(fields[2]);
 
-            BodyRotation *rotation = &body_render_cache.rotations[body_index];
+            BodyRotation *rotation = &body_render_cache.massive_bodies[body_index].rotation;
             rotation->pole_axis = PoleAxisToRenderFrame(pole_ra_deg, pole_dec_deg);
-            rotation->prime_meridian_deg = stof(fields[3]);
-            rotation->rotation_rate_deg_day = stof(fields[4]);
+            // IAU convention: W is measured from the ascending node of the body equator
+            // on the ICRF equator, located at RA = pole RA + 90, dec = 0
+            rotation->node_axis = PoleAxisToRenderFrame(pole_ra_deg + 90.0f, 0.0f);
+            rotation->prime_meridian_deg = std::stof(fields[3]);
+            rotation->rotation_rate_deg_day = std::stof(fields[4]);
 
             body_index++;
         }
@@ -265,128 +275,138 @@ void LoadOrbitalBodyRenderer()
 
     body_render_cache.unit_sphere_model = LoadModelFromMesh(GenMeshSphereEquirectangular(1.0f, SPHERE_RINGS, SPHERE_SLICES));
 
-    // Load and assign textures to model material
+    // Load textures and initialize trail buffers
     for (uint32_t i = 0; i < MASSIVE_BODIES_COUNT; i++)
-        body_render_cache.massive_body_textures[i] = LoadTexture(massive_bodies_textures[i]);
+    {
+        MassiveBodyRenderState *state = &body_render_cache.massive_bodies[i];
+
+        state->texture = LoadTexture(massive_body_texture_paths[i]);
+        state->trail_index = 0;
+        state->trail_count = 0;
+    }
 
     // Create 1x1 white pixel sprite for small bodies
     Image sprite_img = GenImageColor(1, 1, WHITE);
     body_render_cache.point_sprite = LoadTextureFromImage(sprite_img);
     UnloadImage(sprite_img);
-
-    // Initialize trail buffers
-    for (uint32_t i = 0; i < MASSIVE_BODIES_COUNT; i++)
-    {
-        body_render_cache.trail_index[i] = 0;
-        body_render_cache.trail_count[i] = 0;
-    }
 }
 
 void UnloadOrbitalBodyRenderer()
 {
     for (uint32_t i = 0; i < MASSIVE_BODIES_COUNT; i++)
-        UnloadTexture(body_render_cache.massive_body_textures[i]);
+        UnloadTexture(body_render_cache.massive_bodies[i].texture);
 
     UnloadTexture(body_render_cache.point_sprite);
     UnloadModel(body_render_cache.unit_sphere_model);
 }
 
-Vector3 GetOrbitalBodyPosition(const OrbitalSim *sim, uint32_t body_index)
+DVector3 GetOrbitalBodyPosition(const OrbitalSim *sim, uint32_t body_index)
 {
     const Body *body = &sim->bodies[body_index];
-    return Vector3{
-        (float)(-body->position[0] * RENDER_SCALE),
-        (float)(body->position[2] * RENDER_SCALE),
-        (float)(body->position[1] * RENDER_SCALE)};
+    return DVector3{
+        -(double)body->position[0],
+        (double)body->position[2],
+        (double)body->position[1]};
+}
+
+/**
+ * @brief Computes the world-space radius needed for a body at the given position to span
+ *        at least MINIMUM_PIXEL_RADIUS pixels on screen (0 if the camera is at the position).
+ *
+ * @param camera The camera used for rendering.
+ * @param position The body position in render coordinates.
+ *
+ * @return The minimum world-space radius.
+ */
+static float GetMinimumRenderRadius(const Camera3D *camera, Vector3 position)
+{
+    float distance_to_camera = Vector3Distance(camera->position, position);
+
+    return MINIMUM_PIXEL_RADIUS * distance_to_camera / (0.5f * WINDOW_WIDTH);
 }
 
 void DrawOrbitalBody(Camera3D *camera, const OrbitalSim *sim, uint32_t body_index)
 {
-    const Body *body = &sim->bodies[body_index];
-
-    // Convert to render coordinates
-    Vector3 position = GetOrbitalBodyPosition(sim, body_index);
+    // Camera-relative render coordinates: the subtraction happens in double, so the
+    // small relative offset keeps full precision before the cast to float
+    DVector3 camera_position = GetOrbitalCameraPosition();
+    DVector3 world_position = GetOrbitalBodyPosition(sim, body_index);
+    Vector3 position = DVector3ToVector3(DVector3Subtract(world_position, camera_position));
 
     if (body_index < MASSIVE_BODIES_COUNT)
     {
+        const Body *body = &sim->bodies[body_index];
+        MassiveBodyRenderState *state = &body_render_cache.massive_bodies[body_index];
+
         // Update trail with current position
-        int trail_idx = body_render_cache.trail_index[body_index];
-        body_render_cache.trails[body_index][trail_idx] = position;
-        body_render_cache.trail_index[body_index] = (trail_idx + 1) % TRAIL_LENGTH;
-        if (body_render_cache.trail_count[body_index] < TRAIL_LENGTH)
-            body_render_cache.trail_count[body_index]++;
+        state->trail[state->trail_index] = world_position;
+        state->trail_index = (state->trail_index + 1) % TRAIL_LENGTH;
+        if (state->trail_count < TRAIL_LENGTH)
+            state->trail_count++;
 
         // Draw trail
-        int trail_count = body_render_cache.trail_count[body_index];
-        if (trail_count > 1)
+        if (state->trail_count > 1)
         {
-            for (int i = 0; i < trail_count - 1; i++)
+            for (int i = 0; i < state->trail_count - 1; i++)
             {
-                int index1 = (body_render_cache.trail_index[body_index] - trail_count + i + TRAIL_LENGTH) % TRAIL_LENGTH;
+                int index1 = (state->trail_index - state->trail_count + i + TRAIL_LENGTH) % TRAIL_LENGTH;
                 int index2 = (index1 + 1) % TRAIL_LENGTH;
 
                 // Fade trail from transparent to more opaque
-                float alpha = (float)(i + 1) / (float)trail_count;
+                float alpha = (float)(i + 1) / (float)state->trail_count;
                 Color trail_color = {150, 150, 200, (unsigned char)(alpha * 100)};
 
-                DrawLine3D(
-                    body_render_cache.trails[body_index][index1],
-                    body_render_cache.trails[body_index][index2],
-                    trail_color);
+                DrawLine3D(DVector3ToVector3(DVector3Subtract(state->trail[index1], camera_position)),
+                           DVector3ToVector3(DVector3Subtract(state->trail[index2], camera_position)),
+                           trail_color);
             }
         }
 
-        float render_radius = body->mean_radius * RENDER_SCALE;
-
         // Ensure minimum visible size for distant bodies
-        float distance_to_camera = Vector3Distance(camera->position, position);
-        if (distance_to_camera > 0.0f)
-        {
-            float pixel_factor = (0.5f * WINDOW_WIDTH / distance_to_camera);
-            float pixel_radius = render_radius * pixel_factor;
-            if (pixel_radius < MINIMUM_PIXEL_RADIUS)
-                render_radius = MINIMUM_PIXEL_RADIUS / pixel_factor;
-        }
+        float render_radius = fmaxf(body->mean_radius,
+                                    GetMinimumRenderRadius(camera, position));
 
         // Assign texture for this body
-        body_render_cache.unit_sphere_model.materials[0].maps[ORBITAL_BODY_TEXTURE_MAP].texture =
-            body_render_cache.massive_body_textures[body_index];
+        body_render_cache.unit_sphere_model.materials[0].maps[ORBITAL_BODY_TEXTURE_MAP].texture = state->texture;
 
         // IAU rotation model: W = W0 + rate * days since J2000 (kept in double until reduced mod 360)
-        const BodyRotation *rotation = &body_render_cache.rotations[body_index];
+        const BodyRotation *rotation = &state->rotation;
         double days_since_j2000 = (sim->time - J2000_EPOCH_UNIX) / SECONDS_PER_DAY;
         double w_deg = fmod(rotation->prime_meridian_deg + rotation->rotation_rate_deg_day * days_since_j2000, 360.0);
 
         float spin_deg = (float)w_deg;
 
-        // Tilt the sphere's poles (local Y axis) onto the body's pole axis, then spin about that axis
-        Quaternion tilt = QuaternionFromVector3ToVector3(Vector3{0.0f, 1.0f, 0.0f}, rotation->pole_axis);
-        Quaternion spin = QuaternionFromAxisAngle(rotation->pole_axis, DEG2RAD * spin_deg);
-        Quaternion orientation = QuaternionMultiply(spin, tilt);
+        // Prime meridian direction: node axis rotated by W about the pole (IAU convention).
+        // The mesh's texture prime meridian sits at local -X, pole at local +Y.
+        Vector3 meridian = Vector3RotateByAxisAngle(rotation->node_axis, rotation->pole_axis, DEG2RAD * spin_deg);
+        Vector3 basis_x = Vector3Negate(meridian);
+        Vector3 basis_y = rotation->pole_axis;
+        Vector3 basis_z = Vector3CrossProduct(rotation->pole_axis, meridian);
 
-        Vector3 rotation_axis;
-        float rotation_angle;
-        QuaternionToAxisAngle(orientation, &rotation_axis, &rotation_angle);
+        Matrix orientation_matrix = {
+            basis_x.x, basis_y.x, basis_z.x, 0.0f,
+            basis_x.y, basis_y.y, basis_z.y, 0.0f,
+            basis_x.z, basis_y.z, basis_z.z, 0.0f,
+            0.0f, 0.0f, 0.0f, 1.0f};
 
-        // Render sphere with one-sided culling
+        // Render sphere with one-sided culling; DrawModelEx composes model.transform
+        // (the orientation) with its own scale and translation
+        body_render_cache.unit_sphere_model.transform = orientation_matrix;
         DrawModelEx(
             body_render_cache.unit_sphere_model,
             position,
-            rotation_axis,
-            RAD2DEG * rotation_angle,
+            Vector3{0.0f, 1.0f, 0.0f},
+            0.0f,
             Vector3{render_radius, render_radius, render_radius},
             WHITE);
 
         return;
     }
 
-    // Draw small bodies as 1x1 pixel billboard sprite with alpha blending
-    // Calculate world-space size to ensure minimum screen-space size
-    float distance_to_camera = Vector3Distance(camera->position, position);
-    float pixel_factor = (0.5f * WINDOW_WIDTH / distance_to_camera);
-    float billboard_size = (distance_to_camera > 0.0f)
-                               ? MINIMUM_PIXEL_RADIUS / pixel_factor
-                               : 1.0f;
+    // Draw small bodies as 1x1 pixel billboard sprite with alpha blending, at a minimum screen-space size
+    float billboard_size = GetMinimumRenderRadius(camera, position);
+    if (billboard_size <= 0.0f)
+        billboard_size = 1.0f; // Degenerate case: camera exactly at the body position
 
     // WHITE with 30% opacity
     Color billboard_color = {255, 255, 255, 76};

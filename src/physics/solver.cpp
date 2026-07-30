@@ -40,7 +40,7 @@ OrbitalSim *CreateOrbitalSim(uint32_t num_bodies, double initial_time)
  *
  * @return Unix epoch timestamp in seconds for the parsed time, or 0.0 if parsing fails
  */
-double ExtractEphemerisTimeFromFilepath(const char *filepath)
+static double ExtractEphemerisTimeFromFilepath(const char *filepath)
 {
     // Extract only the last path component (filename)
     std::string filepath_str(filepath);
@@ -117,20 +117,20 @@ OrbitalSim *CreateOrbitalSimFromFile(const char *filepath)
             // fields[0] ignored for simulation
 
             // Mass (kg)
-            body.mass = stod(fields[1]);
+            body.mass = std::stod(fields[1]);
 
             // Mean radius (convert from km to m)
-            body.mean_radius = 1000 * stod(fields[2]);
+            body.mean_radius = 1000 * std::stod(fields[2]);
 
             // Position (convert from km to m)
-            body.position[0] = 1000 * stod(fields[3]);
-            body.position[1] = 1000 * stod(fields[4]);
-            body.position[2] = 1000 * stod(fields[5]);
+            body.position[0] = 1000 * std::stod(fields[3]);
+            body.position[1] = 1000 * std::stod(fields[4]);
+            body.position[2] = 1000 * std::stod(fields[5]);
 
             // Velocity (convert from km/s to m/s)
-            body.velocity[0] = 1000 * stod(fields[6]);
-            body.velocity[1] = 1000 * stod(fields[7]);
-            body.velocity[2] = 1000 * stod(fields[8]);
+            body.velocity[0] = 1000 * std::stod(fields[6]);
+            body.velocity[1] = 1000 * std::stod(fields[7]);
+            body.velocity[2] = 1000 * std::stod(fields[8]);
 
             bodies.push_back(body);
         }
