@@ -14,37 +14,80 @@ Año 2028. Un misterioso glitch cuántico ha borrado del mapa a **todos** los in
 
 ## Primeros pasos – Preparación del entorno
 
-1. Instala [Microsoft Visual Studio](https://www.visualstudio.com/) → selecciona la carga de trabajo **“Desarrollo para el escritorio con C++”**.
-
-2. Instala Git → <https://git-scm.com/downloads>
-
-3. Instala [vcpkg](https://vcpkg.io/) (gestor de paquetes de C++) y la biblioteca `raylib`:
+1. Instala [Visual Studio Code](https://code.visualstudio.com/) en tu sistema:
 
     **Windows**
 
-    ``` bash
-    mkdir C:\dev
-    cd C:\dev
-    git clone https://github.com/Microsoft/vcpkg.git
-    .\vcpkg\bootstrap-vcpkg.bat
-    .\vcpkg\vcpkg integrate install
-    .\vcpkg\vcpkg install raylib
+    ```powershell
+    winget install --id Microsoft.VisualStudioCode -e
     ```
 
-    **Linux/macOS**
+    **Linux (Ubuntu/Debian)**
 
-    ``` bash
-    mkdir ~/dev
-    cd ~/dev
-    git clone https://github.com/Microsoft/vcpkg.git
-    ./vcpkg/bootstrap-vcpkg.sh
-    ./vcpkg/vcpkg integrate install
-    ./vcpkg/vcpkg install raylib
+    ```bash
+    sudo apt update
+    sudo apt install -y code
     ```
 
-4. Los ingenieros glitcheados dejaron sólo este repositorio. Ábrelo en Visual Studio, y compila y ejecuta los targets `sim_visualizer` (visualización 3D interactiva, útil para debugging visual) y `sim_headless` (simulación sin gráficos, para mediciones rápidas).
+    **macOS** (Utilizando [brew](https://brew.sh/))
 
-5. Parece que el glitch cuántico no sólo afectó a los ingenieros… ¡también dejó el código lleno de errores sutiles y no tan sutiles! Trata de comprenderlo para determinar qué debes corregir. Para ello la información a continuación te será muy útil.
+    ```bash
+    brew install visual-studio-code
+    ```
+
+2. Instala Git → <https://git-scm.com/downloads>
+
+    **Windows**
+
+    ```powershell
+    winget install --id Git.Git -e --source winget
+    ```
+
+    **Linux (Ubuntu/Debian)**
+
+    ```bash
+    sudo apt install git
+    ```
+
+    **macOS** (Utilizando [brew](https://brew.sh/))
+
+    ```bash
+    brew install git
+    ```
+
+3. Instala [CMake](https://cmake.org/) y un compilador de C/C++ (gcc o [MinGW](https://www.youtube.com/watch?v=oC69vlWofJQ)):
+
+    **Windows**
+
+    ```powershell
+    winget install --id Kitware.CMake -e
+    winget install --id MSYS2.MSYS2 -e
+    ```
+
+    Luego, dentro de MSYS2, instala GCC/MinGW:
+
+    ```bash
+    pacman -S --noconfirm mingw-w64-ucrt-x86_64-gcc
+    ```
+
+    **Linux (Ubuntu/Debian)**
+
+    ```bash
+    sudo apt install -y cmake build-essential
+    ```
+
+    **macOS**
+
+    ```bash
+    brew install cmake
+    xcode-select --install
+    ```
+
+4. Abre Visual Studio Code y instala las extensiones de C/C++ y CMake Tools para tener autocompletado, diagnóstico y soporte para CMake.
+
+5. Los ingenieros glitcheados dejaron sólo este repositorio. Ábrelo en Visual Studio Code, y compila y ejecuta los targets `sim_visualizer` (visualización 3D interactiva, útil para debugging visual) y `sim_headless` (simulación sin gráficos, para mediciones rápidas).
+
+6. Parece que el glitch cuántico no sólo afectó a los ingenieros… ¡también dejó el código lleno de errores sutiles y no tan sutiles! Trata de comprenderlo para determinar qué debes corregir. Para ello la información a continuación te será muy útil.
 
 ## Physics brushup: Ley de gravitación
 
