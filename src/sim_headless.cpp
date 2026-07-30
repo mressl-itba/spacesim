@@ -33,7 +33,7 @@ int main(int argc, char *argv[])
     LoadMission(sim);
 
     // Update simulation state
-    float t = 0;
+    double t = 0;
     while (t < MISSION_DURATION)
     {
         float time_step = PerformMissionStep(sim);

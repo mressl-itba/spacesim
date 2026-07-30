@@ -14,9 +14,18 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <fstream>
+#include <sstream>
+#include <string>
 
 #define SPHERE_RINGS 32
 #define SPHERE_SLICES 32
+
+#define ROTATION_EPHEMERIDES_PATH "resources/ephemerides/rotation_axes.csv"
+
+#define J2000_EPOCH_UNIX 946728000.0 // 2000-01-01 12:00:00 UTC, reference epoch for the IAU rotation model
+#define SECONDS_PER_DAY 86400.0
+#define ECLIPTIC_OBLIQUITY_DEG 23.43928f // Mean obliquity of the ecliptic at J2000
 
 #define MINIMUM_PIXEL_RADIUS 2.0f
 
@@ -46,9 +55,18 @@ static const char *massive_bodies_textures[] = {
 
 typedef struct
 {
+    Vector3 pole_axis;             // North pole direction in render coordinates
+    float prime_meridian_deg;      // Prime meridian angle W0 at the J2000 epoch
+    float rotation_rate_deg_day;   // Sidereal rotation rate in degrees per day (negative = retrograde)
+} BodyRotation;
+
+typedef struct
+{
     Model unit_sphere_model;
     Texture2D massive_body_textures[MASSIVE_BODIES_COUNT];
     Texture2D point_sprite;
+
+    BodyRotation rotations[MASSIVE_BODIES_COUNT];
 
     // Trail system
     Vector3 trails[MASSIVE_BODIES_COUNT][TRAIL_LENGTH];
@@ -144,8 +162,107 @@ static Mesh GenMeshSphereEquirectangular(float radius, int rings, int slices)
     return mesh;
 }
 
+/**
+ * @brief Converts an IAU pole orientation (ICRF equatorial frame) to a unit axis in render coordinates.
+ *
+ * @param pole_ra_deg Right ascension of the body's north pole, in degrees.
+ * @param pole_dec_deg Declination of the body's north pole, in degrees.
+ *
+ * @return Unit vector pointing along the body's north pole in render coordinates.
+ */
+static Vector3 PoleAxisToRenderFrame(float pole_ra_deg, float pole_dec_deg)
+{
+    float ra = DEG2RAD * pole_ra_deg;
+    float dec = DEG2RAD * pole_dec_deg;
+
+    // Unit vector in the ICRF equatorial frame
+    float x_eq = cosf(dec) * cosf(ra);
+    float y_eq = cosf(dec) * sinf(ra);
+    float z_eq = sinf(dec);
+
+    // Equatorial -> ecliptic frame (rotation by the obliquity about the +X axis)
+    float eps = DEG2RAD * ECLIPTIC_OBLIQUITY_DEG;
+    float x = x_eq;
+    float y = cosf(eps) * y_eq + sinf(eps) * z_eq;
+    float z = -sinf(eps) * y_eq + cosf(eps) * z_eq;
+
+    // Ecliptic (simulation) -> render coordinates, same mapping as GetOrbitalBodyPosition
+    return Vector3{-x, z, y};
+}
+
+/**
+ * @brief Loads per-body rotation parameters (IAU rotation model) from the rotation ephemerides CSV.
+ *
+ * Expected CSV format (header required), rows in the same order as the massive bodies:
+ * name,pole_ra_deg,pole_dec_deg,prime_meridian_deg,rotation_rate_deg_per_day
+ *
+ * Bodies without a row keep a default identity rotation (Y-up axis, no spin).
+ *
+ * @param filepath Path to the rotation ephemerides CSV file.
+ */
+static void LoadBodyRotations(const char *filepath)
+{
+    // Default: no tilt, no spin
+    for (uint32_t i = 0; i < MASSIVE_BODIES_COUNT; i++)
+        body_render_cache.rotations[i] = BodyRotation{Vector3{0.0f, 1.0f, 0.0f}, 0.0f, 0.0f};
+
+    std::ifstream file(filepath);
+    if (!file.is_open())
+    {
+        TraceLog(LOG_WARNING, "BODY: Failed to load rotation ephemerides file: %s", filepath);
+        return;
+    }
+
+    std::string line;
+    bool is_header_line = true;
+    uint32_t body_index = 0;
+
+    while (std::getline(file, line) && body_index < MASSIVE_BODIES_COUNT)
+    {
+        // Skip empty lines
+        if (line.empty() || line.find_first_not_of(" \t\r\n") == std::string::npos)
+            continue;
+
+        // Skip header line
+        if (is_header_line)
+        {
+            is_header_line = false;
+            continue;
+        }
+
+        std::stringstream ss(line);
+        std::string fields[5];
+        int field_count = 0;
+        while (field_count < 5 && std::getline(ss, fields[field_count], ','))
+            field_count++;
+
+        if (field_count < 5)
+            continue;
+
+        try
+        {
+            // fields[0] (name) is informational; rows map to bodies by order
+            float pole_ra_deg = stof(fields[1]);
+            float pole_dec_deg = stof(fields[2]);
+
+            BodyRotation *rotation = &body_render_cache.rotations[body_index];
+            rotation->pole_axis = PoleAxisToRenderFrame(pole_ra_deg, pole_dec_deg);
+            rotation->prime_meridian_deg = stof(fields[3]);
+            rotation->rotation_rate_deg_day = stof(fields[4]);
+
+            body_index++;
+        }
+        catch (const std::exception &e)
+        {
+            continue;
+        }
+    }
+}
+
 void LoadOrbitalBodyRenderer()
 {
+    LoadBodyRotations(ROTATION_EPHEMERIDES_PATH);
+
     body_render_cache.unit_sphere_model = LoadModelFromMesh(GenMeshSphereEquirectangular(1.0f, SPHERE_RINGS, SPHERE_SLICES));
 
     // Load and assign textures to model material
@@ -179,7 +296,7 @@ Vector3 GetOrbitalBodyPosition(const OrbitalSim *sim, uint32_t body_index)
     const Body *body = &sim->bodies[body_index];
     return Vector3{
         (float)(-body->position[0] * RENDER_SCALE),
-        (float)(-body->position[2] * RENDER_SCALE),
+        (float)(body->position[2] * RENDER_SCALE),
         (float)(body->position[1] * RENDER_SCALE)};
 }
 
@@ -235,12 +352,28 @@ void DrawOrbitalBody(Camera3D *camera, const OrbitalSim *sim, uint32_t body_inde
         body_render_cache.unit_sphere_model.materials[0].maps[ORBITAL_BODY_TEXTURE_MAP].texture =
             body_render_cache.massive_body_textures[body_index];
 
+        // IAU rotation model: W = W0 + rate * days since J2000 (kept in double until reduced mod 360)
+        const BodyRotation *rotation = &body_render_cache.rotations[body_index];
+        double days_since_j2000 = (sim->time - J2000_EPOCH_UNIX) / SECONDS_PER_DAY;
+        double w_deg = fmod(rotation->prime_meridian_deg + rotation->rotation_rate_deg_day * days_since_j2000, 360.0);
+
+        float spin_deg = (float)w_deg;
+
+        // Tilt the sphere's poles (local Y axis) onto the body's pole axis, then spin about that axis
+        Quaternion tilt = QuaternionFromVector3ToVector3(Vector3{0.0f, 1.0f, 0.0f}, rotation->pole_axis);
+        Quaternion spin = QuaternionFromAxisAngle(rotation->pole_axis, DEG2RAD * spin_deg);
+        Quaternion orientation = QuaternionMultiply(spin, tilt);
+
+        Vector3 rotation_axis;
+        float rotation_angle;
+        QuaternionToAxisAngle(orientation, &rotation_axis, &rotation_angle);
+
         // Render sphere with one-sided culling
         DrawModelEx(
             body_render_cache.unit_sphere_model,
             position,
-            Vector3{0.0f, 1.0f, 0.0f},
-            0.0f,
+            rotation_axis,
+            RAD2DEG * rotation_angle,
             Vector3{render_radius, render_radius, render_radius},
             WHITE);
 

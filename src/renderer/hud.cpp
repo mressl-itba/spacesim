@@ -15,9 +15,9 @@
 
 void DrawOrbitalHUD(bool paused, bool following_ship, double time, const char *speed_label, float camera_velocity_magnitude)
 {
-    // Get effective simulation time for display
+    // Get effective simulation time for display (simulation time is UTC)
     time_t sim_time = (time_t)time;
-    struct tm *tm_info = localtime(&sim_time);
+    struct tm *tm_info = gmtime(&sim_time);
     uint32_t year = tm_info->tm_year + 1900;
     uint32_t month = tm_info->tm_mon + 1;
     uint32_t day = tm_info->tm_mday;

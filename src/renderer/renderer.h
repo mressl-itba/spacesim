@@ -16,7 +16,7 @@
 #define WINDOW_TITLE "SPACESIM! - Solar System Simulator"
 
 // Render parameters
-#define RENDER_SCALE 1e-9f  // Scale factor for world units to render units
+#define RENDER_SCALE 1e-8f  // Scale factor for world units to render units
 #define GRID_SPACING 100e9f // 100 million km per grid line
 
 /**

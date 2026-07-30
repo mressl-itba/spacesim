@@ -28,11 +28,11 @@
 #define SKYSPHERE_TEXTURE_PATH "resources/textures/2k_stars_milky_way.png"
 
 // Initial camera parameters
-#define INITIAL_CAMERA_POSITION (Vector3{0.0f, GRID_SPACING * RENDER_SCALE, GRID_SPACING * RENDER_SCALE})
+#define INITIAL_CAMERA_POSITION (Vector3{0.0f, -0.1f * GRID_SPACING * RENDER_SCALE, 1.8f * GRID_SPACING * RENDER_SCALE})
 #define INITIAL_CAMERA_TARGET (Vector3{0.0f, 0.0f, 0.0f})
 
 // Camera velocity parameters
-#define CAMERA_VELOCITY_INITIAL 1e11f
+#define CAMERA_VELOCITY_INITIAL 1e7f
 #define CAMERA_VELOCITY_MIN 1e6f
 #define CAMERA_VELOCITY_MAX 1e12f
 #define CAMERA_SPEED_BOOST 3.0f
@@ -63,7 +63,7 @@ static OrbitalRenderer orbital_renderer;
  *
  * @param sim Pointer to the OrbitalSim structure containing the simulation data to be rendered, it is the caller's responsibility to manage the memory of the simulation and ensure it remains valid for the duration of the rendering.
  */
-void LoadOrbitalRenderer(OrbitalSim *sim)
+static void LoadOrbitalRenderer(OrbitalSim *sim)
 {
     // Initialize window and OpenGL context
     // SetTraceLogLevel(LOG_ERROR);
@@ -71,8 +71,8 @@ void LoadOrbitalRenderer(OrbitalSim *sim)
     SetWindowState(FLAG_VSYNC_HINT);
     SetTargetFPS(TARGET_FPS);
 
-    // Hide cursor for better camera control
-    DisableCursor();
+    // ESC releases the mouse instead of closing the window (close with the window's X button)
+    SetExitKey(KEY_NULL);
 
     // Initialize orbital visualization state
     orbital_renderer.sim = sim;
@@ -80,12 +80,15 @@ void LoadOrbitalRenderer(OrbitalSim *sim)
     orbital_renderer.time_speed_index = 0;
     orbital_renderer.paused = false;
 
-    orbital_renderer.following_ship = false;
+    orbital_renderer.following_ship = true;
     orbital_renderer.previous_ship_position = GetOrbitalBodyPosition(sim, 0);
 
+    Vector3 camera_target = orbital_renderer.previous_ship_position;
+    Vector3 camera_position = Vector3Add(camera_target,
+                                         Vector3{0.0f, 1e6 * RENDER_SCALE, 2e7 * RENDER_SCALE});
     orbital_renderer.camera = Camera3D{
-        INITIAL_CAMERA_POSITION,
-        INITIAL_CAMERA_TARGET,
+        camera_position,
+        camera_target,
         Vector3{0.0f, 1.0f, 0.0f},
         60.0f,
         CAMERA_PERSPECTIVE};
@@ -98,7 +101,7 @@ void LoadOrbitalRenderer(OrbitalSim *sim)
 }
 
 /**
- * @brief Updates the orbital renderer's state based on user input and elapsed time, including camera movement, rotation, and simulation speed control.
+ * @brief Unloads the orbital renderer's resources and closes the window.
  */
 static void UnloadOrbitalRenderer()
 {
@@ -113,7 +116,8 @@ static void UnloadOrbitalRenderer()
 #define HOUR (60 * MINUTE)
 #define DAY (24 * HOUR)
 
-static const uint32_t time_speed_indices[] = {
+// Simulated seconds per real second, selectable with the J/K keys
+static const uint32_t time_speed_values[] = {
     1 * SECOND, 2 * SECOND, 5 * SECOND, 10 * SECOND, 30 * SECOND,
     1 * MINUTE, 2 * MINUTE, 5 * MINUTE, 10 * MINUTE, 30 * MINUTE,
     1 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR,
@@ -125,7 +129,7 @@ static const char *time_speed_labels[] = {
     "1 h/s", "3 h/s", "6 h/s", "12 h/s",
     "1 d/s", "2 d/s", "5 d/s", "10 d/s", "30 d/s"};
 
-#define TIME_SPEED_INDICES_COUNT (sizeof(time_speed_indices) / sizeof(time_speed_indices[0]))
+#define TIME_SPEED_VALUES_COUNT (sizeof(time_speed_values) / sizeof(time_speed_values[0]))
 
 /**
  * @brief Updates the orbital renderer's state based on user input and elapsed time, including camera movement, rotation, and simulation speed control.
@@ -134,6 +138,12 @@ static const char *time_speed_labels[] = {
  */
 static void UpdateOrbitalRenderer(OnFrame on_frame)
 {
+    // Capture mouse on click, release with ESC
+    if (!IsCursorHidden() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+        DisableCursor();
+    else if (IsCursorHidden() && IsKeyPressed(KEY_ESCAPE))
+        EnableCursor();
+
     // Update parameters
     float delta_time = GetFrameTime();
     Vector3 camera_velocity = {0.0f, 0.0f, 0.0f};
@@ -177,28 +187,32 @@ static void UpdateOrbitalRenderer(OnFrame on_frame)
         camera_angular_velocity.y -= ROTATION_KEY_SENSITIVITY;
     if (IsKeyDown(KEY_LEFT))
         camera_angular_velocity.y += ROTATION_KEY_SENSITIVITY;
-    Vector2 mouse_delta = GetMouseDelta();
-    camera_angular_velocity.x += mouse_delta.y * ROTATION_MOUSE_SENSITIVITY;
-    camera_angular_velocity.y += -mouse_delta.x * ROTATION_MOUSE_SENSITIVITY;
+    if (IsCursorHidden())
+    {
+        Vector2 mouse_delta = GetMouseDelta();
+        camera_angular_velocity.x += mouse_delta.y * ROTATION_MOUSE_SENSITIVITY;
+        camera_angular_velocity.y += -mouse_delta.x * ROTATION_MOUSE_SENSITIVITY;
+    }
 
     // Time speed control with J/K keys
     if (IsKeyPressed(KEY_J))
         if (orbital_renderer.time_speed_index > 0)
             orbital_renderer.time_speed_index--;
     if (IsKeyPressed(KEY_K))
-        if (orbital_renderer.time_speed_index < (TIME_SPEED_INDICES_COUNT - 1))
+        if (orbital_renderer.time_speed_index < (TIME_SPEED_VALUES_COUNT - 1))
             orbital_renderer.time_speed_index++;
 
     // Follow ship toggle with F key
     if (IsKeyPressed(KEY_F))
     {
         orbital_renderer.following_ship = !orbital_renderer.following_ship;
+        orbital_renderer.camera_velocity_magnitude = CAMERA_VELOCITY_INITIAL;
 
         if (orbital_renderer.following_ship)
         {
             Vector3 camera_target = GetOrbitalBodyPosition(orbital_renderer.sim, 0);
             Vector3 camera_position = Vector3Add(camera_target,
-                                                 Vector3{0.0f, 2e7 * RENDER_SCALE, 2e7 * RENDER_SCALE});
+                                                 Vector3{0.0f, 1e6 * RENDER_SCALE, 2e7 * RENDER_SCALE});
             SetOrbitalCameraPositionAndTarget(camera_position, camera_target);
         }
     }
@@ -214,7 +228,7 @@ static void UpdateOrbitalRenderer(OnFrame on_frame)
     // Update simulation state if not paused or if SPACE was just pressed to unpause
     if (!orbital_renderer.paused || IsKeyPressed(KEY_ENTER))
     {
-        float dt = delta_time * time_speed_indices[orbital_renderer.time_speed_index];
+        float dt = delta_time * time_speed_values[orbital_renderer.time_speed_index];
 
         on_frame(orbital_renderer.sim, dt);
     }

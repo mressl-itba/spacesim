@@ -5,8 +5,8 @@
  * @author The glitched engineers
  */
 
-#ifndef ORBITAL_SIMULATOR_H_
-#define ORBITAL_SIMULATOR_H_
+#ifndef ORBITAL_SOLVER_H_
+#define ORBITAL_SOLVER_H_
 
 #include <cstdint>
 
@@ -25,6 +25,12 @@ struct Body
 
 /**
  * @brief Structure representing the state of the N-body simulation
+ *
+ * Body ordering contract: bodies keep the row order of the ephemerides CSV.
+ * The first body (index 0) is the spacecraft, followed by the Sun, the eight
+ * planets and the Moon (indices 1 to 10); any remaining bodies are asteroids.
+ * The renderer relies on this ordering and on the field names of Body and
+ * OrbitalSim, so keep both stable (field types may be changed).
  */
 struct OrbitalSim
 {
@@ -40,7 +46,7 @@ struct OrbitalSim
  * @param num_bodies The number of bodies to allocate in the simulation
  * @param initial_time The initial simulation time in seconds (UNIX epoch)
  *
- * @return Pointer to the initialized OrbitalSim structure, or nullptr on failure
+ * @return Pointer to the initialized OrbitalSim structure
  */
 OrbitalSim *CreateOrbitalSim(uint32_t num_bodies, double initial_time);
 
@@ -56,7 +62,8 @@ OrbitalSim *CreateOrbitalSim(uint32_t num_bodies, double initial_time);
  *
  * @param filename Path to the file containing body data
  *
- * @return Pointer to the initialized OrbitalSim structure, or nullptr on failure
+ * @return Pointer to the initialized OrbitalSim structure, or nullptr if the
+ *         file cannot be opened or contains no valid body rows
  */
 OrbitalSim *CreateOrbitalSimFromFile(const char *filename);
 
@@ -75,4 +82,4 @@ void DestroyOrbitalSim(OrbitalSim *sim);
  */
 void SimulateOrbitalSimStep(OrbitalSim *sim, float time_step);
 
-#endif // ORBITAL_SIMULATOR_H_
+#endif // ORBITAL_SOLVER_H_

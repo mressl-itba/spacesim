@@ -7,11 +7,9 @@
  * @author The glitched engineers
  */
 
-#include <chrono>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
-#include <iostream>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -58,7 +56,12 @@ double ExtractEphemerisTimeFromFilepath(const char *filepath)
 
     if (!ss.fail())
     {
-        time_t time = mktime(&tm_info);
+        // Ephemeris timestamps are UTC, so convert without applying the local timezone
+#if defined(_WIN32)
+        time_t time = _mkgmtime(&tm_info);
+#else
+        time_t time = timegm(&tm_info);
+#endif
         return static_cast<double>(time);
     }
     else
@@ -103,8 +106,8 @@ OrbitalSim *CreateOrbitalSimFromFile(const char *filepath)
             fields.push_back(token);
         }
 
-        // We expect at least 8 fields (name + mass + 3 position + 3 velocity)
-        if (fields.size() < 8)
+        // We expect at least 9 fields (name + mass + mean radius + 3 position + 3 velocity)
+        if (fields.size() < 9)
             continue;
 
         Body body;
@@ -139,6 +142,10 @@ OrbitalSim *CreateOrbitalSimFromFile(const char *filepath)
 
     file.close();
 
+    // Fail if no valid body rows were parsed
+    if (bodies.empty())
+        return nullptr;
+
     // Extract initial time from file path
     double initial_time = ExtractEphemerisTimeFromFilepath(filepath);
 
@@ -160,52 +167,52 @@ void DestroyOrbitalSim(OrbitalSim *sim)
 
 void SimulateOrbitalSimStep(OrbitalSim *sim, float time_step)
 {
-    // Temporary workaround to bypass buggy physics calculations
-    return;
+    // The code by the glitched engineers, below:
+    // ------------------------------------------
 
-    uint32_t N = sim->num_bodies;
-    Body *bodies = sim->bodies;
+    // uint32_t N = sim->num_bodies;
+    // Body *bodies = sim->bodies;
 
-    for (uint32_t i = 0; i < N; i++)
-    {
-        Body *body_this = &sim->bodies[i];
+    // for (uint32_t i = 0; i < N; i++)
+    // {
+    //     Body *body_this = &sim->bodies[i];
 
-        float acceleration[3] = {0, 0, 0};
+    //     float acceleration[3] = {0, 0, 0};
 
-        for (uint32_t j = 0; j < N; j++)
-        {
-            for (uint32_t k = 0; k < N; k++)
-            {
-                if (j == k)
-                    continue;
+    //     for (uint32_t j = 0; j < N; j++)
+    //     {
+    //         for (uint32_t k = 0; k < N; k++)
+    //         {
+    //             if (j == k)
+    //                 continue;
 
-                float dx = bodies[j].position[0] - bodies[k].position[0];
-                float dy = bodies[j].position[1] - bodies[k].position[1];
-                float dz = bodies[j].position[2] - bodies[k].position[2];
+    //             float dx = bodies[j].position[0] - bodies[k].position[0];
+    //             float dy = bodies[j].position[1] - bodies[k].position[1];
+    //             float dz = bodies[j].position[2] - bodies[k].position[2];
 
-                float r2 = dx * dx + dy * dy + dz * dz;
-                float force = G * (bodies[j].mass * bodies[k].mass) / r2;
+    //             float r2 = dx * dx + dy * dy + dz * dz;
+    //             float force = G * (bodies[j].mass * bodies[k].mass) / r2;
 
-                float r = sqrtf(r2);
-                float rx = dx / r;
-                float ry = dy / r;
-                float rz = dz / r;
+    //             float r = sqrtf(r2);
+    //             float rx = dx / r;
+    //             float ry = dy / r;
+    //             float rz = dz / r;
 
-                acceleration[0] += force * rx / bodies[j].mass;
-                acceleration[1] += force * ry / bodies[j].mass;
-                acceleration[2] += force * rz / bodies[j].mass;
+    //             acceleration[0] += force * rx / bodies[j].mass;
+    //             acceleration[1] += force * ry / bodies[j].mass;
+    //             acceleration[2] += force * rz / bodies[j].mass;
 
-                // Numerical integration: Euler's method
-                body_this->velocity[0] += acceleration[0] * time_step;
-                body_this->velocity[1] += acceleration[1] * time_step;
-                body_this->velocity[2] += acceleration[2] * time_step;
+    //             // Numerical integration: Euler's method
+    //             body_this->velocity[0] += acceleration[0] * time_step;
+    //             body_this->velocity[1] += acceleration[1] * time_step;
+    //             body_this->velocity[2] += acceleration[2] * time_step;
 
-                body_this->position[0] += body_this->velocity[0] * time_step;
-                body_this->position[1] += body_this->velocity[1] * time_step;
-                body_this->position[2] += body_this->velocity[2] * time_step;
-            }
-        }
-    }
+    //             body_this->position[0] += body_this->velocity[0] * time_step;
+    //             body_this->position[1] += body_this->velocity[1] * time_step;
+    //             body_this->position[2] += body_this->velocity[2] * time_step;
+    //         }
+    //     }
+    // }
 
     sim->time += time_step;
 }
