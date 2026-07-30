@@ -151,7 +151,6 @@ Una vez que comprendas el código, realiza las siguientes tareas:
 
   * Investiga requisitos realistas de precisión para un sobrevuelo lunar y el corredor de reentrada a la Tierra (referencias: misiones Apollo 8 y 13, programa Artemis).
   * Determina el tipo de datos numérico más adecuado (precisión de punto flotante) y el time step óptimo. Utiliza las efemérides `2028-12-31_00-00-00.csv` como estado inicial del sistema solar, y valida los resultados de tu simulación comparándolos con las efemérides de referencia `2029-08-28_00-00-00.csv`, considerando sólo el Sol, los ocho planetas y la Luna. Implementa el código correspondiente en el módulo `physics/mission`.
-  * Opcional (con bonus points): Investiga y compara métodos de integración numérica avanzados (RK4, Adams-Bashforth, symplectic, etc.). Elige y justifica el más adecuado para este problema.
   * Documenta todo en `ENTREGA.md`.
 
 * **Optimiza** el simulador:
@@ -159,7 +158,6 @@ Una vez que comprendas el código, realiza las siguientes tareas:
   * Identifica y elimina los cuellos de botella computacionales y de memoria del módulo `physics/solver`.
   * Mantén la precisión requerida para la misión (no sacrifiques exactitud por velocidad si compromete el aterrizaje).
   * Determina la complejidad computacional y de memoria de tu algoritmo.
-  * Opcional (con bonus points): Considera la seguridad y evita que la nave pase peligrosamente cerca de asteroides.
   * Documenta todo en `ENTREGA.md`.
 
 * **Diseña y simula** una misión de [retorno libre](https://en.wikipedia.org/wiki/Free-return_trajectory) a la Luna simplificada, partiendo de la órbita inicial de la nave:
