@@ -13,7 +13,7 @@
 #include "physics/mission.h"
 
 // Simulation parameters
-#define START_EPHEMERIDES "resources/ephemerides/2028-12-31_00-00-00.csv"
+#define START_EPHEMERIDES "resources/ephemerides/2027-07-01_00-00-00.csv"
 #define MISSION_DURATION (9 * 30 * 86400.0f)
 
 /**

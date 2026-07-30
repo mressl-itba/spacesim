@@ -20,7 +20,6 @@ struct Body
 
     float position[3]; // Position in meters (x, y, z)
     float velocity[3]; // Velocity in meters per second (vx, vy, vz)
-    float temp[3];
 };
 
 /**

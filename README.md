@@ -150,7 +150,7 @@ Una vez que comprendas el código, realiza las siguientes tareas:
 * **Verifica y valida** el simulador:
 
   * Investiga requisitos realistas de precisión para un sobrevuelo lunar y el corredor de reentrada a la Tierra (referencias: misiones Apollo 8 y 13, programa Artemis).
-  * Determina el tipo de datos numérico más adecuado (precisión de punto flotante) y el time step óptimo. Utiliza las efemérides `2028-12-31_00-00-00.csv` como estado inicial del sistema solar, y valida los resultados de tu simulación comparándolos con las efemérides de referencia `2029-08-28_00-00-00.csv`, considerando sólo el Sol, los ocho planetas y la Luna. Implementa el código correspondiente en el módulo `physics/mission`.
+  * Determina el tipo de datos numérico más adecuado (precisión de punto flotante) y el time step óptimo. Utiliza las efemérides `2027-07-01_00-00-00.csv` como estado inicial del sistema solar, y valida los resultados de tu simulación comparándolos con las efemérides de referencia `2027-07-08_00-00-00.csv`, considerando sólo el Sol, los ocho planetas y la Luna. Implementa el código correspondiente en el módulo `physics/mission`.
   * Documenta todo en `ENTREGA.md`.
 
 * **Optimiza** el simulador:

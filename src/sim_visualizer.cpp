@@ -15,7 +15,7 @@
 #include "renderer/renderer.h"
 
 // Simulation parameters
-#define START_EPHEMERIDES "resources/ephemerides/2028-12-31_00-00-00.csv"
+#define START_EPHEMERIDES "resources/ephemerides/2027-07-01_00-00-00.csv"
 
 /**
  * @brief Update function called each frame to advance the simulation
