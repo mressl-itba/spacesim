@@ -89,7 +89,7 @@ Los ingenieros glitcheados dejaron sólo este repositorio. Ábrelo en Visual Stu
 * **`sim_visualizer`** — visualización 3D interactiva, útil para debugging visual.
 * **`sim_headless`** — simulación sin gráficos, para mediciones rápidas.
 
-Verás el sistema solar… quieto. **Es lo esperado**: el integrador de los ingenieros quedó comentado dentro de `SimulateOrbitalSimStep` ([`src/physics/solver.cpp`](src/physics/solver.cpp)), así que por ahora la simulación sólo adelanta el reloj. Ese código comentado es tu punto de partida.
+Verás el sistema solar… quieto. **Es lo esperado**: el código de los ingenieros quedó comentado dentro de `SimulateOrbitalSimStep` ([`src/physics/solver.cpp`](src/physics/solver.cpp)), así que por ahora la simulación sólo adelanta el reloj. Ese código comentado es tu punto de partida.
 
 ### 5. Entiende el código
 
