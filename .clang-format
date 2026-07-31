@@ -1,0 +1,6 @@
+# SPACESIM! follows the Google C++ Style Guide.
+# https://google.github.io/styleguide/cppguide.html
+#
+# Visual Studio Code applies this automatically with the C/C++ extension:
+# enable "Format on Save", or press Shift+Alt+F.
+BasedOnStyle: Google

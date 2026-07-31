@@ -1,4 +1,9 @@
 # =========================
+# Instructor material (not distributed)
+# =========================
+/instructor/
+
+# =========================
 # Build directories
 # =========================
 /build/
