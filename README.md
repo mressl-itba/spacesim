@@ -283,7 +283,8 @@ Documenta en `ENTREGA.md`:
 
 ## Recomendaciones
 
-* Los ingenieros glitcheados siguieron la guía de estilo [Google C++](https://google.github.io/styleguide/cppguide.html), con comentarios en formato [Doxygen](https://www.doxygen.nl/manual/docblocks.html). Hazlo tú también: el repositorio incluye un archivo [`.clang-format`](.clang-format), así que basta con activar *Format on Save* en VS Code (o presionar `Shift+Alt+F`) para que se aplique solo.
+* Los ingenieros glitcheados siguieron la guía de estilo [Google C++](https://google.github.io/styleguide/cppguide.html), con comentarios en formato [Doxygen](https://www.doxygen.nl/manual/docblocks.html). Hazlo tú también.
+* No formatees a mano: crea un archivo `.clang-format` en la raíz del repositorio con una sola línea, `BasedOnStyle: Google`, y activa *Format on Save* en VS Code (o presiona `Shift+Alt+F`) para que se aplique solo.
 * Usa **Git** y commitea de forma frecuente y con mensajes claros. Si necesitas ayuda: [Learn GitHub within GitHub](https://learn.github.com/skills)
 * No modifiques los archivos `sim_visualizer.cpp`, `sim_headless.cpp` ni la carpeta `renderer/`. Todo lo que necesites controlar se controla desde `physics/`.
 * No modifiques los archivos de efemérides.
